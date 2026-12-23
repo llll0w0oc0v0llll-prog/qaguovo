@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="ja" data-color="orange">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
+<title>バス発車標</title>
+<style>
+  :root{--led:#ff9f1c;--led-line:rgba(255,159,28,.30);--led-soft:rgba(255,159,28,.66);--alert:#ff5a4d}
+  html[data-color="green"]{--led:#3ddc84;--led-line:rgba(61,220,132,.30);--led-soft:rgba(61,220,132,.66)}
+  html[data-color="white"]{--led:#f2f2f2;--led-line:rgba(242,242,242,.30);--led-soft:rgba(242,242,242,.66)}
+  html[data-color="cyan"]{--led:#4dd0ff;--led-line:rgba(77,208,255,.30);--led-soft:rgba(77,208,255,.66)}
+
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#000;color:var(--led);overflow:hidden}
+  body{font-family:'Hiragino Kaku Gothic ProN','Hiragino Sans','Noto Sans CJK JP','Noto Sans JP',Meiryo,'Yu Gothic',sans-serif;
+    -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;
+    -webkit-user-select:none;user-select:none}
+  .num{font-family:'Roboto Mono','SF Mono',ui-monospace,Menlo,Consolas,monospace;
+    font-variant-numeric:tabular-nums;font-weight:700}
+
+  /* 焼き付き対策のずらし・夜間減光は #stage にまとめてかける */
+  #stage{position:absolute;left:0;top:0;right:0;bottom:0;transition:transform 1.2s ease,opacity .8s ease}
+  body.night #stage{opacity:.38}
+
+  #bar{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 12px 0 16px}
+  #clock{font-size:26px;font-weight:800;letter-spacing:.04em}
+  #badge{font-size:15px;font-weight:700;color:var(--led-soft);margin-left:12px}
+  #gear{width:46px;height:46px;border:0;background:transparent;color:var(--led);opacity:.5;
+    display:flex;align-items:center;justify-content:center;border-radius:12px;cursor:pointer}
+  #gear:active{opacity:1;background:rgba(255,255,255,.08)}
+  #gear svg{width:26px;height:26px}
+
+  #grid{position:absolute;left:0;right:0;top:52px;bottom:0;display:grid;gap:8px;padding:8px}
+  .card{border:1px solid var(--led-line);border-radius:.3em;display:flex;align-items:center;
+    justify-content:center;min-width:0;min-height:0;overflow:hidden}
+  .in{width:100%;padding:.3em .5em}
+  .r1{display:flex;align-items:baseline;gap:.4em;white-space:nowrap}
+  .nm{font-size:.62em;font-weight:800;line-height:1.25}
+  .dr{font-size:.42em;font-weight:700;color:var(--led-soft)}
+  .r2{display:flex;align-items:baseline;gap:.25em;line-height:1.05;margin-top:.05em}
+  .tm{font-size:1.8em;line-height:1;flex:none}
+  .tg{font-size:.36em;font-weight:800;color:var(--led-soft);border:1px solid var(--led-soft);
+    border-radius:.4em;padding:.05em .35em;align-self:center;flex:none;white-space:nowrap}
+  .cd{margin-left:auto;font-size:.72em;font-weight:800;white-space:nowrap;flex:none;
+    font-variant-numeric:tabular-nums}
+  .cd i{font-style:normal;font-size:.55em;color:var(--led-soft);margin-left:.15em}
+  .cd.soon b{color:var(--alert)}
+  .r3{display:flex;align-items:baseline;gap:.55em;font-size:.55em;color:var(--led-soft);
+    white-space:nowrap;margin-top:.1em}
+  .r3 .tg{font-size:.7em;align-self:center}
+  /* 縦積み: カウントダウンを時刻の下の行に置く(狭いカードや縦置き向け) */
+  #grid.stack .r2{flex-wrap:wrap}
+  #grid.stack .cd{margin-left:0;flex:0 0 100%;font-size:.8em;margin-top:.05em}
+  .msg{font-size:.7em;font-weight:700;color:var(--led-soft);padding:.5em 0}
+  #empty{grid-column:1/-1;display:flex;align-items:center;justify-content:center;
+    font-size:20px !important;color:var(--led-soft);text-align:center;line-height:1.7}
+
+  /* ===== 設定パネル ===== */
+  #panelWrap{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.82);
+    display:none;align-items:center;justify-content:center;z-index:10}
+  #panelWrap.open{display:flex}
+  #panel{width:min(94vw,560px);max-height:92vh;overflow:auto;background:#111;color:var(--led);
+    border:1px solid var(--led-line);border-radius:16px;padding:16px 18px 20px;font-size:16px;
+    -webkit-user-select:none;user-select:none}
+  .ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+  .ph b{font-size:19px}
+  #panel h3{font-size:12px;font-weight:800;letter-spacing:.12em;color:var(--led-soft);margin:16px 0 6px}
+  #panel button{font:inherit;font-weight:700;color:var(--led);background:#1b1b1b;
+    border:1px solid var(--led-line);border-radius:10px;padding:10px 14px;cursor:pointer}
+  #panel button[aria-pressed="true"]{background:var(--led);color:#000;border-color:var(--led)}
+  .seg{display:flex;gap:8px}
+  .seg button{flex:1}
+  .row label{display:flex;align-items:center;gap:12px;padding:9px 2px;font-size:17px;cursor:pointer}
+  .row input{width:24px;height:24px;accent-color:var(--led);flex:none}
+  .tools{display:flex;gap:8px;margin-bottom:4px}
+  .tools button{padding:7px 12px;font-size:14px}
+  .swatches{display:flex;gap:10px;flex-wrap:wrap}
+  .swatches button{display:flex;align-items:center;gap:8px;padding:9px 14px}
+  .swatches i{width:18px;height:18px;border-radius:50%;display:inline-block;border:1px solid rgba(255,255,255,.3)}
+  .note{font-size:12px;line-height:1.6;color:var(--led-soft);margin-top:6px}
+  .state{font-size:12px;color:var(--led-soft);margin:-2px 0 4px 36px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bar">
+    <div><span id="clock" class="num">--:--:--</span><span id="badge"></span></div>
+    <button id="gear" type="button" aria-label="設定を開く">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+      </svg>
+    </button>
+  </div>
+  <div id="grid"></div>
+</div>
+
+<div id="panelWrap">
+  <div id="panel" role="dialog" aria-label="表示設定">
+    <div class="ph"><b>表示設定</b><button id="pclose" type="button">閉じる</button></div>
+
+    <h3>表示する停留所</h3>
+    <div class="tools">
+      <button id="selAll" type="button">すべて選ぶ</button>
+      <button id="selNone" type="button">すべて外す</button>
+    </div>
+    <div class="row" id="stopList"></div>
+
+    <h3>文字色</h3>
+    <div class="swatches" id="colors"></div>
+
+    <h3>ダイヤ</h3>
+    <div class="seg" id="daySeg">
+      <button type="button" data-mode="auto">自動(曜日)</button>
+      <button type="button" data-mode="weekday">平日</button>
+      <button type="button" data-mode="weekend">土日祝</button>
+    </div>
+    <p class="note">祝日は「土日祝」を選んでください。選んだ日の終わりに自動へ戻ります。</p>
+
+    <h3>常時表示</h3>
+    <div class="row">
+      <label><input type="checkbox" id="optWake">画面を消さない</label>
+      <div class="state" id="wakeState"></div>
+      <label><input type="checkbox" id="optShift">焼き付き対策(数分ごとに表示を少しずらす)</label>
+      <label><input type="checkbox" id="optNight">夜間は暗くする(23時〜5時)</label>
+    </div>
+
+    <h3>時刻データ</h3>
+    <p class="note" id="dataChecked"></p>
+
+    <h3>全画面</h3>
+    <button id="fsBtn" type="button">全画面にする</button>
+    <p class="note">ブラウザのバーを消します。操作は右上の歯車から行えます。</p>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="bus_unlock.js"></script>
+<script>
+busReady(()=>{   // data.js を開けたら始める（bus_unlock.js）
+
+
+/* ===== ロジック ===== */
+
+
+
+/* ===== 共通ヘルパー ===== */
+const $=id=>document.getElementById(id);
+const eT=e=>typeof e==="string"?e:e.t;
+const eN=e=>typeof e==="string"?"":(e.note||"");
+const toSec=s=>{const[h,m]=s.split(":").map(Number);return h*3600+m*60;};
+const pad=n=>String(n).padStart(2,"0");
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ymd=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+function fmtCD(sec){
+  if(sec>=3600){const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60);return `${h}時間${m}分`;}
+  if(sec>=60){const m=Math.floor(sec/60),s=sec%60;return `${m}分${pad(s)}秒`;}
+  return `${sec}秒`;
+}
+
+/* ===== 時刻データの照合日 ===== */
+(()=>{const m=String(DATA_CHECKED||"").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  $("dataChecked").textContent=(m?`${m[1]}年${Number(m[2])}月${Number(m[3])}日`:"不明")+" に公式時刻表と照合";})();
+
+/* ===== 設定(端末に記憶) ===== */
+const STORAGE="busBoardV1";
+const stopKeys=Object.keys(busData);
+const COLORS=[["orange","オレンジ","#ff9f1c"],["green","グリーン","#3ddc84"],["white","ホワイト","#f2f2f2"],["cyan","シアン","#4dd0ff"]];
+function defaultCfg(){return {stops:stopKeys.slice(),color:"orange",dayMode:"auto",dayDate:"",night:true,shift:true,wake:true};}
+function loadCfg(){
+  const d=defaultCfg();
+  try{
+    const j=JSON.parse(localStorage.getItem(STORAGE)||"null");
+    if(j&&typeof j==="object"){
+      const c=Object.assign(d,j);
+      c.stops=(Array.isArray(j.stops)?j.stops:d.stops).filter(k=>busData[k]);
+      if(!COLORS.some(x=>x[0]===c.color)) c.color="orange";
+      return c;
+    }
+  }catch(e){}
+  return d;
+}
+function saveCfg(){try{localStorage.setItem(STORAGE,JSON.stringify(cfg));}catch(e){}}
+let cfg=loadCfg();
+
+/* ===== ダイヤ判定(曜日で自動、手動で上書き。上書きはその日限り) ===== */
+function dayIsAuto(now){return !(cfg.dayMode!=="auto" && cfg.dayDate===ymd(now));}
+function currentDay(now){
+  if(!dayIsAuto(now)) return cfg.dayMode;
+  const w=now.getDay(); return (w===0||w===6)?"weekend":"weekday";
+}
+function isNight(now){const h=now.getHours(); return h>=23||h<5;}
+
+/* ===== 次の便の算出(補助扱いの系統は除外) ===== */
+function upcomingFor(key,day,nowSec){
+  const arr=(busData[key]&&busData[key][day])||[];
+  const minor=MINOR[key]||[];
+  const list=arr.filter(e=>!minor.includes(eN(e)));
+  return {total:arr.length, up:list.filter(e=>toSec(eT(e))>nowSec).slice(0,3)};
+}
+function parseName(key){
+  const m=key.match(/^(.*?)（(.*)）$/);
+  return m?{name:m[1],dir:m[2]}:{name:key,dir:""};
+}
+function tagHTML(e){const n=eN(e);return n?`<span class="tg">${esc(n)}</span>`:"";}
+
+/* ===== 描画 ===== */
+let curDay=null, curDate="", targets=[];
+function selectedKeys(){return stopKeys.filter(k=>cfg.stops.includes(k));}
+
+function render(){
+  const now=new Date();
+  const nowSec=now.getHours()*3600+now.getMinutes()*60+now.getSeconds();
+  curDay=currentDay(now); curDate=ymd(now);
+  const grid=$("grid"); grid.innerHTML=""; targets=[];
+  const keys=selectedKeys();
+
+  if(!keys.length){
+    grid.innerHTML=`<div id="empty">停留所が選ばれていません。<br>右上の歯車から選んでください。</div>`;
+  }
+  keys.forEach(key=>{
+    const {total,up}=upcomingFor(key,curDay,nowSec);
+    const p=parseName(key);
+    let body="";
+    if(!total){
+      body=`<div class="msg">この曜日は運行なし</div>`;
+    }else if(!up.length){
+      body=`<div class="msg">本日の運行は終了</div>`;
+    }else{
+      const head=up[0], rest=up.slice(1), sec=toSec(eT(head));
+      targets.push(sec);
+      body=`<div class="r2"><span class="tm num">${eT(head)}</span>${tagHTML(head)}`+
+        `<span class="cd${sec-nowSec<=180?" soon":""}"><b data-t="${sec}">${fmtCD(sec-nowSec)}</b><i>後</i></span></div>`+
+        `<div class="r3">`+(rest.length
+          ? `<span>次</span>`+rest.map(e=>`<span class="num">${eT(e)}</span>${tagHTML(e)}`).join("")
+          : `<span>この便が最終です</span>`)+`</div>`;
+    }
+    const card=document.createElement("div");
+    card.className="card";
+    card.innerHTML=`<div class="in"><div class="r1"><span class="nm">${esc(p.name)}</span>`+
+      (p.dir?`<span class="dr">${esc(p.dir)}</span>`:"")+`</div>${body}</div>`;
+    grid.appendChild(card);
+  });
+  updateBadge(now);
+  layout();
+}
+
+/* ===== レイアウト(向き・停留所数に合わせて列数と文字の大きさを自動決定) ===== */
+const VARIANTS=[{name:"wide",w:11.6,h:4.5},{name:"stack",w:7.8,h:5.4}];
+const GAP=8, HEAD=52;
+function layout(){
+  const grid=$("grid"), n=grid.querySelectorAll(".card").length;
+  if(!n){grid.classList.remove("stack");grid.style.gridTemplateColumns="1fr";grid.style.gridTemplateRows="1fr";grid.style.fontSize="16px";return;}
+  const W=window.innerWidth, H=window.innerHeight-HEAD;
+  let best={base:-1,cols:1,rows:n,v:VARIANTS[0].name};
+  VARIANTS.forEach(v=>{
+    for(let cols=1;cols<=n;cols++){
+      const rows=Math.ceil(n/cols);
+      const cw=(W-GAP*(cols+1))/cols, ch=(H-GAP*(rows+1))/rows;
+      const base=Math.min(cw/v.w, ch/v.h);
+      if(base>best.base+0.01) best={base,cols,rows,v:v.name};
+    }
+  });
+  const base=Math.max(8,Math.min(best.base,90));
+  grid.classList.toggle("stack",best.v==="stack");
+  grid.style.gridTemplateColumns=`repeat(${best.cols},minmax(0,1fr))`;
+  grid.style.gridTemplateRows=`repeat(${best.rows},minmax(0,1fr))`;
+  grid.style.fontSize=base+"px";
+  grid.dataset.cols=best.cols; grid.dataset.rows=best.rows; grid.dataset.base=base.toFixed(1); grid.dataset.variant=best.v;
+  lastSize=window.innerWidth+"x"+window.innerHeight;
+}
+let lastSize="";
+
+/* ===== ヘッダー(時計・ダイヤ表示) ===== */
+function updateBadge(now){
+  const label=curDay==="weekend"?"土日祝ダイヤ":"平日ダイヤ";
+  $("badge").textContent=label+(dayIsAuto(now)?"":"(手動)");
+}
+function applyNight(now){document.body.classList.toggle("night", !!cfg.night && isNight(now));}
+function applyColor(){document.documentElement.setAttribute("data-color",cfg.color);}
+
+/* ===== 1秒ごとの更新 ===== */
+function tick(){
+  const now=new Date();
+  const nowSec=now.getHours()*3600+now.getMinutes()*60+now.getSeconds();
+  $("clock").textContent=`${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  applyNight(now);
+  /* 向きや全画面の切替でresizeが届かない端末への保険 */
+  if(window.innerWidth+"x"+window.innerHeight!==lastSize) layout();
+  if(ymd(now)!==curDate || currentDay(now)!==curDay || targets.some(t=>nowSec>=t)){render();return;}
+  document.querySelectorAll(".cd b").forEach(b=>{
+    const left=Math.max(0,Number(b.dataset.t)-nowSec);
+    b.textContent=fmtCD(left);
+    b.parentNode.classList.toggle("soon",left<=180);
+  });
+}
+
+/* ===== 焼き付き対策(表示を少しずつずらす) ===== */
+const OFFS=[[0,0],[5,3],[-5,2],[3,-5],[-4,-3]];
+let shiftIdx=0;
+function applyShift(){
+  const o=cfg.shift?OFFS[shiftIdx]:[0,0];
+  $("stage").style.transform=(o[0]||o[1])?`translate(${o[0]}px,${o[1]}px)`:"";
+}
+function shiftNext(){shiftIdx=(shiftIdx+1)%OFFS.length; applyShift();}
+setInterval(shiftNext,180000);
+
+/* ===== 画面を消さない(Wake Lock) ===== */
+let wakeLock=null, wakeState="off";
+function updateWakeUI(){
+  const m={off:"",on:"有効です(表示中は画面を消しません)",
+    unsupported:"このブラウザは非対応です。端末のスリープ設定を最長にしてください",
+    lost:"解除されました。画面をタップすると再取得します",
+    error:"取得できませんでした。画面をタップすると再試行します"};
+  $("wakeState").textContent=cfg.wake?(m[wakeState]||""):"";
+}
+let wakePending=false;
+async function requestWake(){
+  if(!cfg.wake){await releaseWake();return;}
+  if(!("wakeLock" in navigator)){wakeState="unsupported";updateWakeUI();return;}
+  if(wakePending||(wakeLock&&!wakeLock.released)) return;   // 二重に取得すると、片方が解除されずに残る
+  wakePending=true;
+  try{
+    const lock=await navigator.wakeLock.request("screen");
+    if(!cfg.wake){ await lock.release(); wakeState="off"; }   // 取得を待つ間に設定が外された
+    else{
+      wakeLock=lock; wakeState="on";
+      lock.addEventListener("release",()=>{if(wakeLock===lock)wakeLock=null; wakeState=cfg.wake?"lost":"off";updateWakeUI();});
+    }
+  }catch(e){wakeState=cfg.wake?"error":"off";}
+  wakePending=false;
+  updateWakeUI();
+}
+async function releaseWake(){
+  try{if(wakeLock)await wakeLock.release();}catch(e){}
+  wakeLock=null; wakeState="off"; updateWakeUI();
+}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&cfg.wake)requestWake();});
+document.addEventListener("click",()=>{if(cfg.wake&&wakeState!=="on"&&wakeState!=="unsupported")requestWake();});
+
+/* ===== 全画面 ===== */
+function fsElement(){return document.fullscreenElement||document.webkitFullscreenElement||null;}
+function toggleFull(){
+  try{
+    if(fsElement()){(document.exitFullscreen||document.webkitExitFullscreen).call(document);}
+    else{const el=document.documentElement;const f=el.requestFullscreen||el.webkitRequestFullscreen;
+      if(f){const p=f.call(el);if(p&&p.catch)p.catch(()=>{});}}
+  }catch(e){}
+}
+function updateFsBtn(){$("fsBtn").textContent=fsElement()?"全画面を終了する":"全画面にする";}
+document.addEventListener("fullscreenchange",()=>{updateFsBtn();layout();});
+document.addEventListener("webkitfullscreenchange",()=>{updateFsBtn();layout();});
+
+/* ===== 設定パネル ===== */
+function buildPanel(){
+  $("stopList").innerHTML=stopKeys.map((k,i)=>
+    `<label><input type="checkbox" data-i="${i}"${cfg.stops.includes(k)?" checked":""}>${esc(k)}</label>`).join("");
+  $("colors").innerHTML=COLORS.map(c=>
+    `<button type="button" data-c="${c[0]}" aria-pressed="${cfg.color===c[0]}"><i style="background:${c[2]}"></i>${c[1]}</button>`).join("");
+  syncPanel();
+}
+function syncPanel(){
+  const now=new Date(), mode=dayIsAuto(now)?"auto":cfg.dayMode;
+  document.querySelectorAll("#daySeg button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.mode===mode)));
+  document.querySelectorAll("#colors button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.c===cfg.color)));
+  $("optWake").checked=!!cfg.wake; $("optShift").checked=!!cfg.shift; $("optNight").checked=!!cfg.night;
+  updateWakeUI(); updateFsBtn();
+}
+function setStops(list){cfg.stops=stopKeys.filter(k=>list.includes(k)); saveCfg(); render();}
+function openPanel(){buildPanel();$("panelWrap").classList.add("open");$("pclose").focus();}
+function closePanel(){$("panelWrap").classList.remove("open");$("gear").focus();}
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("panelWrap").classList.contains("open"))closePanel();});
+
+$("gear").onclick=openPanel;
+$("pclose").onclick=closePanel;
+$("panelWrap").addEventListener("click",e=>{if(e.target===$("panelWrap"))closePanel();});
+$("stopList").addEventListener("change",e=>{
+  if(e.target.tagName!=="INPUT")return;
+  const list=[...document.querySelectorAll("#stopList input")].filter(x=>x.checked).map(x=>stopKeys[Number(x.dataset.i)]);
+  setStops(list);
+});
+$("selAll").onclick=()=>{setStops(stopKeys);buildPanel();};
+$("selNone").onclick=()=>{setStops([]);buildPanel();};
+$("colors").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b)return;
+  cfg.color=b.dataset.c; saveCfg(); applyColor(); syncPanel();
+});
+$("daySeg").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b)return;
+  cfg.dayMode=b.dataset.mode; cfg.dayDate=(b.dataset.mode==="auto")?"":ymd(new Date());
+  saveCfg(); render(); syncPanel();
+});
+$("optWake").onchange=e=>{cfg.wake=e.target.checked; saveCfg(); requestWake();};
+$("optShift").onchange=e=>{cfg.shift=e.target.checked; saveCfg(); applyShift();};
+$("optNight").onchange=e=>{cfg.night=e.target.checked; saveCfg(); applyNight(new Date());};
+$("fsBtn").onclick=toggleFull;
+
+window.addEventListener("resize",layout);
+window.addEventListener("orientationchange",()=>setTimeout(layout,200));
+
+/* ===== 起動 ===== */
+applyColor();
+render();
+applyNight(new Date());
+tick();
+requestWake();
+setInterval(tick,1000);
+});
+</script>
+</body>
+</html>
