@@ -145,3 +145,20 @@ test('公開するデータは暗号化されている', () => {
   const s = fs.readFileSync(path.join(ROOT, 'data.js'), 'utf8');
   assert.match(s, /^\/\*[^*]*\*\/\nconst BUS_LOCKED=\{iv:"[\w+/=]+",data:"[\w+/=]+"\};\n$/);
 });
+
+test('時刻表: 手動で選んだダイヤは、その日のうちだけ覚える', async () => {
+  const pressed = p => p.evaluate(() => ['weekday', 'weekend'].filter(d => document.querySelector('#d-' + d).getAttribute('aria-pressed') === 'true').join());
+  const p = await openBus('bus_timetable.html', { time: at('10:00') });         // 平日
+  assert.equal(await pressed(p), 'weekday');
+  await p.click('#d-weekend'); await p.reload(); await ready(p);
+  assert.equal(await pressed(p), 'weekend');
+  await p.click('#d-weekday'); await p.reload(); await ready(p);
+  assert.equal(await pressed(p), 'weekday');
+  await p.click('#d-weekend');
+  await p.clock.setSystemTime(new Date('2026-12-22T09:00:00+09:00'));            // 翌日（平日）は自動に戻る
+  await p.reload(); await ready(p);
+  assert.equal(await pressed(p), 'weekday');
+  await p.evaluate(() => localStorage.setItem('busDay', '壊れた値')); await p.reload(); await ready(p);
+  assert.equal(await pressed(p), 'weekday');
+  assert.deepEqual(p.errors, []);
+});

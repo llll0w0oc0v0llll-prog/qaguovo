@@ -196,11 +196,21 @@ function initStops(){
 let dayDate="";   // ダイヤを決めた日付。日付が変わったら曜日から自動で決め直す
 const autoDay=()=>[0,6].includes(new Date().getDay())?"weekend":"weekday";
 const dateKey=()=>{const d=new Date();return d.getFullYear()+"-"+d.getMonth()+"-"+d.getDate();};
+/* 手動で選んだダイヤは、その日のうちだけ覚える（祝日に開き直しても選び直さなくてよい） */
+function savedDay(){
+  try{const [date,d]=(localStorage.getItem("busDay")||"").split(" ");
+    if(date===dateKey()&&(d==="weekday"||d==="weekend")) return d;}catch(e){}
+  return "";
+}
+function pickDay(d){
+  try{localStorage.setItem("busDay",dateKey()+" "+d);}catch(e){}
+  setDay(d,true);
+}
 function initDay(){
   dayDate=dateKey();
-  setDay(autoDay(),false);
-  $("d-weekday").onclick=()=>setDay("weekday",true);
-  $("d-weekend").onclick=()=>setDay("weekend",true);
+  setDay(savedDay()||autoDay(),false);
+  $("d-weekday").onclick=()=>pickDay("weekday");
+  $("d-weekend").onclick=()=>pickDay("weekend");
 }
 function checkDateChange(){
   if(dateKey()!==dayDate){ dayDate=dateKey(); setDay(autoDay(),true); return true; }
